@@ -105,7 +105,7 @@
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                   <manifestEntries>
-                    <Export-Package>com.ibm.icu.lang,com.ibm.icu.math,com.ibm.icu.number,com.ibm.icu.text,com.ibm.icu.util</Export-Package>
+                    <Export-Package>com.ibm.icu.lang,com.ibm.icu.math,com.ibm.icu.message2,com.ibm.icu.number,com.ibm.icu.segmenter,com.ibm.icu.text,com.ibm.icu.util</Export-Package>
                   </manifestEntries>
                 </transformer>
               </transformers>

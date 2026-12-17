@@ -36,6 +36,18 @@
     <maven-central-releases-repo-url>${maven-central-repo-url}</maven-central-releases-repo-url>
     <maven-central-snapshots-repo-url>${maven-central-repo-url}/repository/maven-snapshots/</maven-central-snapshots-repo-url>
 
+    <!-- Reproducible builds, see https://maven.apache.org/guides/mini/guide-reproducible-builds.html
+      We also put this value in the manifest, and can be inspected with:
+          unzip -p icu4j/main/icu4j/target/icu4j-80.0.1-SNAPSHOT.jar META-INF/MANIFEST.MF | grep Timestamp
+      Then set that value in command line to create binary identical results (see "More Details" at the link above for caveats)
+          mvn clean package -Dproject.build.outputTimestamp=2026-12-17T03:56:41Z
+      Of course, the .jar can be the one from Maven Central or GitHub releases, and the timestamp should
+      be the one from the manifest.
+      This, together with PGP signing and GitHub artifact attestations (already in place) should
+      increase trust in what we publish, mitigating some of the supply chain attack vectors.
+    -->
+    <project.build.outputTimestamp>${maven.build.timestamp}</project.build.outputTimestamp>
+
     <!-- This is the folder where we gather the files to be posted in the Github Release-->
     <release.directory>${project.build.directory}/release_directory</release.directory>
 
@@ -146,6 +158,7 @@
     <mf.Bundle-SymbolicName>com.ibm.icu.${module-name}</mf.Bundle-SymbolicName>
     <mf.Automatic-Module-Name>com.ibm.icu.${module-name}</mf.Automatic-Module-Name>
     <mf.Bundle-Name>ICU4J ${proj.displayname}</mf.Bundle-Name>
+    <mf.Build-Timestamp>${project.build.outputTimestamp}</mf.Build-Timestamp>
 
     <mf.Specification-Vendor>Unicode, Inc.</mf.Specification-Vendor>
     <mf.Implementation-Vendor>Unicode, Inc.</mf.Implementation-Vendor>
@@ -384,6 +397,7 @@
                 <org.slf4j.simpleLogger.log.com.ibm.icu.foo.BarTest>debug</org.slf4j.simpleLogger.log.com.ibm.icu.foo.BarTest>
               -->
             </systemPropertyVariables>
+            <argLine>-Dfile.encoding=UTF-8</argLine>
           </configuration>
         </plugin>
         <plugin>
@@ -613,6 +627,7 @@
                 <Implementation-Version>${mf.Implementation-Version}</Implementation-Version>
                 <Implementation-Vendor>${mf.Implementation-Vendor}</Implementation-Vendor>
                 <Implementation-Vendor-Id>${mf.Implementation-Vendor-Id}</Implementation-Vendor-Id>
+                <Build-Timestamp>${mf.Build-Timestamp}</Build-Timestamp>
                 <Bundle-ManifestVersion>${mf.Bundle-ManifestVersion}</Bundle-ManifestVersion>
                 <Bundle-Name>${mf.Bundle-Name}</Bundle-Name>
                 <Bundle-Description>${mf.Bundle-Description}</Bundle-Description>
@@ -976,6 +991,12 @@
                 </configuration>
               </execution>
             </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+            </configuration>
           </plugin>
         </plugins>
       </build>
