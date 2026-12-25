@@ -31,10 +31,24 @@ public class SharedObjectTest extends TestFmwk {
         MySharedObject so = new MySharedObject(0);
         SharedObject.Reference<MySharedObject> ref1 = new SharedObject.Reference<>(so);
         SharedObject.Reference<MySharedObject> ref2 = ref1.clone();
-        assertEquals(
+        assertSame(
                 "Cloned reference should refer the same SharedObject",
                 ref1.readOnly(),
                 ref2.readOnly());
+        assertEquals("Shared object's count should be 2", 2, so.getRefCount());
+
+        // Copy-on-write through the cloned reference separates the objects.
+        MySharedObject copy = ref2.copyOnWrite();
+        assertNotSame("Clone should now refer to its own copy", so, copy);
+        assertSame("Clone should refer to the copy", copy, ref2.readOnly());
+        assertSame("Original reference should still refer to so", so, ref1.readOnly());
+        copy.setValue(1);
+        assertEquals("Original object should be unchanged", 0, ref1.readOnly().getValue());
+        assertEquals("Copy should have the new value", 1, ref2.readOnly().getValue());
+
+        // Separating decrements the original's count (deterministically, not via GC).
+        assertEquals("Original's count should drop to 1", 1, so.getRefCount());
+        assertEquals("Copy's count should be 1", 1, copy.getRefCount());
     }
 
     @Test
@@ -79,50 +93,60 @@ public class SharedObjectTest extends TestFmwk {
     }
 
     @Test
-    public void testReferenceWithGC() {
+    public void testCloneIncrementsRefCount() {
         MySharedObject so = new MySharedObject(0);
-        // Create 2 referrers
         SharedObject.Reference<MySharedObject> ref1 = new SharedObject.Reference<>(so);
-        SharedObject.Reference<MySharedObject> ref2 = new SharedObject.Reference<>(so);
-        // At this point, there are 2 referrers
-        assertEquals("Reference count should be 2", 2, so.getRefCount());
-        assertEquals("Reference count should be 2 (ref1)", 2, ref1.readOnly().getRefCount());
-        assertEquals("Reference count should be 2 (ref2)", 2, ref2.readOnly().getRefCount());
-
-        // Dereference ref2, so it is GC ready
-        ref2 = null;
-        // Force GC
-        System.gc();
-
-        // Reference count should be down to 1
-        assertTrue("Reference count should be down to 1", checkRefCountWithRetries(so, 1, 500, 20));
-        assertEquals("ref1 should be still referencing so", so, ref1.readOnly());
-
-        // Dereference ref1
-        ref1 = null;
-        // Force GC
-        System.gc();
-
-        // Reference count should be down to 0
-        assertTrue("Reference count should be down to 0", checkRefCountWithRetries(so, 0, 500, 20));
+        assertEquals("Reference count should be 1", 1, so.getRefCount());
+        SharedObject.Reference<MySharedObject> ref2 = ref1.clone();
+        assertEquals("Reference count should be 2 after clone", 2, so.getRefCount());
+        SharedObject.Reference<MySharedObject> ref3 = ref2.clone();
+        assertEquals("Reference count should be 3 after second clone", 3, so.getRefCount());
+        assertEquals("ref3 should refer to the same object", so, ref3.readOnly());
     }
 
-    private boolean checkRefCountWithRetries(
-            SharedObject so, int targetCount, long intervalMs, int maxRetry) {
-        for (int i = 0; i < maxRetry; i++) {
-            try {
-                Thread.sleep(intervalMs);
-            } catch (InterruptedException e) {
-                logWarn("Interrupted while waiting for reference count is changed");
-                return false;
-            }
-            int refCount = so.getRefCount();
-            if (refCount == targetCount) {
-                return true;
-            } else {
-                logWarn("Reference count is still " + refCount);
-            }
-        }
-        return false;
+    @Test
+    public void testCopyOnWriteDoesNotModifySharedObject() {
+        MySharedObject so = new MySharedObject(0);
+        SharedObject.Reference<MySharedObject> ref1 = new SharedObject.Reference<>(so);
+        SharedObject.Reference<MySharedObject> ref2 = ref1.clone();
+
+        // ref2 moves to its own copy, ref1 keeps the original.
+        ref2.copyOnWrite().setValue(2);
+        assertEquals("ref1 should still see value 0", 0, ref1.readOnly().getValue());
+        assertEquals("ref2 should see value 2", 2, ref2.readOnly().getValue());
+        assertNotSame("ref1 and ref2 should no longer share", ref1.readOnly(), ref2.readOnly());
+
+        // ref1 is now the sole owner of the original, so it can modify it in place.
+        assertEquals("Reference count of original should be 1", 1, so.getRefCount());
+        assertSame("Sole owner should modify in place", so, ref1.copyOnWrite());
+
+        // Sharing again (from a reference that was itself a copy-on-write result)
+        // must again protect the shared object.
+        SharedObject.Reference<MySharedObject> ref3 = ref2.clone();
+        ref3.copyOnWrite().setValue(3);
+        assertEquals("ref2 should still see value 2", 2, ref2.readOnly().getValue());
+        assertEquals("ref3 should see value 3", 3, ref3.readOnly().getValue());
+    }
+
+    @Test
+    public void testUnreachableReferenceIsConservative() {
+        // Without any garbage-collector hook, dropping a Reference does not decrement
+        // the counter. The counter is an upper bound: the remaining reference makes one
+        // extra copy on the next write, and never modifies an object that may be shared.
+        MySharedObject so = new MySharedObject(0);
+        SharedObject.Reference<MySharedObject> ref1 = new SharedObject.Reference<>(so);
+        SharedObject.Reference<MySharedObject> ref2 = ref1.clone();
+        assertEquals("ref2 should share so", so, ref2.readOnly());
+        ref2 = null; // Unreachable, but still counted.
+        assertEquals("Reference count stays 2 (upper bound)", 2, so.getRefCount());
+
+        MySharedObject owned = ref1.copyOnWrite();
+        assertNotSame("Conservative count should lead to a copy", so, owned);
+        owned.setValue(1);
+        assertEquals("Original object should be unchanged", 0, so.getValue());
+        assertEquals("Copy should be owned by ref1 alone", 1, owned.getRefCount());
+
+        // Once ref1 owns its copy, further writes are in place.
+        assertSame("Further writes should not copy again", owned, ref1.copyOnWrite());
     }
 }
