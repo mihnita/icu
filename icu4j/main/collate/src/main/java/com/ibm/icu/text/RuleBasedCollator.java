@@ -782,6 +782,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     @Override
     @SuppressWarnings("ReferenceEquality")
     public RuleBasedCollator setMaxVariable(int group) {
+        checkNotFrozen();
         // Convert the reorder code into a MaxVariable number, or UCOL_DEFAULT=-1.
         int value;
         if (group == Collator.ReorderCodes.DEFAULT) {

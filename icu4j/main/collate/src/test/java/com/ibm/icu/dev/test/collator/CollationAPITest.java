@@ -1092,6 +1092,25 @@ public class CollationAPITest extends TestFmwk {
     }
 
     @Test
+    public void TestMaxVariableFrozen() {
+        RuleBasedCollator coll = (RuleBasedCollator) Collator.getInstance(ULocale.ROOT);
+        coll.setMaxVariable(Collator.ReorderCodes.SYMBOL);
+        coll.freeze();
+        try {
+            coll.setMaxVariable(Collator.ReorderCodes.CURRENCY);
+            errln("setMaxVariable() did not throw on a frozen collator");
+        } catch (UnsupportedOperationException expected) {
+        }
+        assertEquals("frozen", Collator.ReorderCodes.SYMBOL, coll.getMaxVariable());
+
+        // A thawed clone can be modified.
+        RuleBasedCollator thawed = coll.cloneAsThawed();
+        thawed.setMaxVariable(Collator.ReorderCodes.CURRENCY);
+        assertEquals("thawed", Collator.ReorderCodes.CURRENCY, thawed.getMaxVariable());
+        assertEquals("still frozen", Collator.ReorderCodes.SYMBOL, coll.getMaxVariable());
+    }
+
+    @Test
     public void TestGetLocale() {
         String rules = "&a<x<y<z";
 
