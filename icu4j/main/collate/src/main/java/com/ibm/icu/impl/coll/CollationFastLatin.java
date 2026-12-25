@@ -191,6 +191,16 @@ public final class CollationFastLatin /* all static */ {
     }
 
     /**
+     * Returns the settings with their fast-Latin options and primaries recomputed for the data and
+     * the other settings values.
+     */
+    public static CollationSettings updateSettings(CollationData data, CollationSettings settings) {
+        char[] primaries = new char[LATIN_LIMIT];
+        int options = getOptions(data, settings, primaries);
+        return settings.withFastLatin(options, primaries);
+    }
+
+    /**
      * Computes the options value for the compare functions and writes the precomputed primary
      * weights. Returns -1 if the Latin fastpath is not supported for the data and settings. The
      * capacity must be LATIN_LIMIT.

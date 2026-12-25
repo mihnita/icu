@@ -90,7 +90,6 @@ com/ibm/icu/impl/coll/FCDIterCollationIterator$State#values:()[Lcom/ibm/icu/impl
 com/ibm/icu/impl/coll/FCDUTF16CollationIterator#equals:(Ljava/lang/Object;)Z
 com/ibm/icu/impl/coll/FCDUTF16CollationIterator#hashCode:()I
 com/ibm/icu/impl/coll/IterCollationIterator#forwardNumCodePoints:(I)V
-com/ibm/icu/impl/coll/SharedObject#deleteIfZeroRefCount:()V
 com/ibm/icu/impl/coll/TailoredSet#comparePrefixes:(ILjava/lang/CharSequence;ILjava/lang/CharSequence;I)V
 com/ibm/icu/impl/coll/UTF16CollationIterator#equals:(Ljava/lang/Object;)Z
 com/ibm/icu/impl/coll/UTF16CollationIterator#hashCode:()I

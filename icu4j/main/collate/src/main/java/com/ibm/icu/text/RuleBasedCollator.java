@@ -25,7 +25,6 @@ import com.ibm.icu.impl.coll.CollationSettings;
 import com.ibm.icu.impl.coll.CollationTailoring;
 import com.ibm.icu.impl.coll.ContractionsAndExpansions;
 import com.ibm.icu.impl.coll.FCDUTF16CollationIterator;
-import com.ibm.icu.impl.coll.SharedObject;
 import com.ibm.icu.impl.coll.TailoredSet;
 import com.ibm.icu.impl.coll.UTF16CollationIterator;
 import com.ibm.icu.lang.UScript;
@@ -355,7 +354,6 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
             // since all collation data in the RuleBasedCollator do not change
             // we can safely assign the result.fields to this collator
             // except in cases where we can't
-            result.settings = settings.clone();
             result.collationBuffer = null;
             result.frozenLock = null;
             return result;
@@ -373,12 +371,13 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         }
     }
 
-    private final CollationSettings getOwnedSettings() {
-        return settings.copyOnWrite();
+    /** Replaces the settings, after updating their fast-Latin values. */
+    private void updateSettings(CollationSettings newSettings) {
+        settings = CollationFastLatin.updateSettings(data, newSettings);
     }
 
     private final CollationSettings getDefaultSettings() {
-        return tailoring.settings.readOnly();
+        return tailoring.settings;
     }
 
     /**
@@ -440,9 +439,9 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         if (upperfirst == isUpperCaseFirst()) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setCaseFirst(upperfirst ? CollationSettings.CASE_FIRST_AND_UPPER_MASK : 0);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(
+                settings.withCaseFirst(
+                        upperfirst ? CollationSettings.CASE_FIRST_AND_UPPER_MASK : 0));
     }
 
     /**
@@ -465,9 +464,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         if (lowerfirst == isLowerCaseFirst()) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setCaseFirst(lowerfirst ? CollationSettings.CASE_FIRST : 0);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withCaseFirst(lowerfirst ? CollationSettings.CASE_FIRST : 0));
     }
 
     /**
@@ -485,12 +482,10 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     public final void setCaseFirstDefault() {
         checkNotFrozen();
         CollationSettings defaultSettings = getDefaultSettings();
-        if (settings.readOnly() == defaultSettings) {
+        if (settings == defaultSettings) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setCaseFirstDefault(defaultSettings.options);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withCaseFirstDefault(defaultSettings.options));
     }
 
     /**
@@ -505,12 +500,10 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     public void setAlternateHandlingDefault() {
         checkNotFrozen();
         CollationSettings defaultSettings = getDefaultSettings();
-        if (settings.readOnly() == defaultSettings) {
+        if (settings == defaultSettings) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setAlternateHandlingDefault(defaultSettings.options);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withAlternateHandlingDefault(defaultSettings.options));
     }
 
     /**
@@ -525,12 +518,11 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     public void setCaseLevelDefault() {
         checkNotFrozen();
         CollationSettings defaultSettings = getDefaultSettings();
-        if (settings.readOnly() == defaultSettings) {
+        if (settings == defaultSettings) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setFlagDefault(CollationSettings.CASE_LEVEL, defaultSettings.options);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(
+                settings.withFlagDefault(CollationSettings.CASE_LEVEL, defaultSettings.options));
     }
 
     /**
@@ -545,12 +537,11 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     public void setDecompositionDefault() {
         checkNotFrozen();
         CollationSettings defaultSettings = getDefaultSettings();
-        if (settings.readOnly() == defaultSettings) {
+        if (settings == defaultSettings) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setFlagDefault(CollationSettings.CHECK_FCD, defaultSettings.options);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(
+                settings.withFlagDefault(CollationSettings.CHECK_FCD, defaultSettings.options));
     }
 
     /**
@@ -565,12 +556,12 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     public void setFrenchCollationDefault() {
         checkNotFrozen();
         CollationSettings defaultSettings = getDefaultSettings();
-        if (settings.readOnly() == defaultSettings) {
+        if (settings == defaultSettings) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setFlagDefault(CollationSettings.BACKWARD_SECONDARY, defaultSettings.options);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(
+                settings.withFlagDefault(
+                        CollationSettings.BACKWARD_SECONDARY, defaultSettings.options));
     }
 
     /**
@@ -585,12 +576,10 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     public void setStrengthDefault() {
         checkNotFrozen();
         CollationSettings defaultSettings = getDefaultSettings();
-        if (settings.readOnly() == defaultSettings) {
+        if (settings == defaultSettings) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setStrengthDefault(defaultSettings.options);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withStrengthDefault(defaultSettings.options));
     }
 
     /**
@@ -604,12 +593,11 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     public void setNumericCollationDefault() {
         checkNotFrozen();
         CollationSettings defaultSettings = getDefaultSettings();
-        if (settings.readOnly() == defaultSettings) {
+        if (settings == defaultSettings) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setFlagDefault(CollationSettings.NUMERIC, defaultSettings.options);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(
+                settings.withFlagDefault(CollationSettings.NUMERIC, defaultSettings.options));
     }
 
     /**
@@ -630,9 +618,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         if (flag == isFrenchCollation()) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setFlag(CollationSettings.BACKWARD_SECONDARY, flag);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withFlag(CollationSettings.BACKWARD_SECONDARY, flag));
     }
 
     /**
@@ -659,9 +645,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         if (shifted == isAlternateHandlingShifted()) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setAlternateHandlingShifted(shifted);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withAlternateHandlingShifted(shifted));
     }
 
     /**
@@ -688,9 +672,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         if (flag == isCaseLevel()) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setFlag(CollationSettings.CASE_LEVEL, flag);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withFlag(CollationSettings.CASE_LEVEL, flag));
     }
 
     /**
@@ -730,12 +712,10 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
             default:
                 throw new IllegalArgumentException("Wrong decomposition mode.");
         }
-        if (flag == settings.readOnly().getFlag(CollationSettings.CHECK_FCD)) {
+        if (flag == settings.getFlag(CollationSettings.CHECK_FCD)) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setFlag(CollationSettings.CHECK_FCD, flag);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withFlag(CollationSettings.CHECK_FCD, flag));
     }
 
     /**
@@ -762,9 +742,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         if (newStrength == getStrength()) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setStrength(newStrength);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withStrength(newStrength));
     }
 
     /**
@@ -793,26 +771,23 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         } else {
             throw new IllegalArgumentException("illegal max variable group " + group);
         }
-        int oldValue = settings.readOnly().getMaxVariable();
+        int oldValue = settings.getMaxVariable();
         if (value == oldValue) {
             return this;
         }
         CollationSettings defaultSettings = getDefaultSettings();
-        if (settings.readOnly() == defaultSettings) {
+        if (settings == defaultSettings) {
             if (value < 0) { // UCOL_DEFAULT
                 return this;
             }
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-
         if (group == Collator.ReorderCodes.DEFAULT) {
             group = Collator.ReorderCodes.FIRST + defaultSettings.getMaxVariable();
         }
         long varTop = data.getLastPrimaryForGroup(group);
         assert (varTop != 0);
-        ownedSettings.setMaxVariable(value, defaultSettings.options);
-        ownedSettings.variableTop = varTop;
-        setFastLatinOptions(ownedSettings);
+        updateSettings(
+                settings.withMaxVariable(value, defaultSettings.options).withVariableTop(varTop));
         return this;
     }
 
@@ -826,7 +801,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      */
     @Override
     public int getMaxVariable() {
-        return Collator.ReorderCodes.FIRST + settings.readOnly().getMaxVariable();
+        return Collator.ReorderCodes.FIRST + settings.getMaxVariable();
     }
 
     /**
@@ -858,9 +833,9 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
             throw new IllegalArgumentException(
                     "Variable top argument string can not be null or zero in length.");
         }
-        boolean numeric = settings.readOnly().isNumeric();
+        boolean numeric = settings.isNumeric();
         long ce1, ce2;
-        if (settings.readOnly().dontCheckFCD()) {
+        if (settings.dontCheckFCD()) {
             UTF16CollationIterator ci = new UTF16CollationIterator(data, numeric, varTop, 0);
             ce1 = ci.nextCE();
             ce2 = ci.nextCE();
@@ -874,7 +849,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
                     "Variable top argument string must map to exactly one collation element");
         }
         internalSetVariableTop(ce1 >>> 32);
-        return (int) settings.readOnly().variableTop;
+        return (int) settings.variableTop;
     }
 
     /**
@@ -897,7 +872,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     }
 
     private void internalSetVariableTop(long varTop) {
-        if (varTop != settings.readOnly().variableTop) {
+        if (varTop != settings.variableTop) {
             // Pin the variable top to the end of the reordering group which contains it.
             // Only a few special groups are supported.
             int group = data.getGroupForPrimary(varTop);
@@ -909,12 +884,12 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
             long v = data.getLastPrimaryForGroup(group);
             assert (v != 0 && v >= varTop);
             varTop = v;
-            if (varTop != settings.readOnly().variableTop) {
-                CollationSettings ownedSettings = getOwnedSettings();
-                ownedSettings.setMaxVariable(
-                        group - Collator.ReorderCodes.FIRST, getDefaultSettings().options);
-                ownedSettings.variableTop = varTop;
-                setFastLatinOptions(ownedSettings);
+            if (varTop != settings.variableTop) {
+                updateSettings(
+                        settings.withMaxVariable(
+                                        group - Collator.ReorderCodes.FIRST,
+                                        getDefaultSettings().options)
+                                .withVariableTop(varTop));
             }
         }
     }
@@ -944,9 +919,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         if (flag == getNumericCollation()) {
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
-        ownedSettings.setFlag(CollationSettings.NUMERIC, flag);
-        setFastLatinOptions(ownedSettings);
+        updateSettings(settings.withFlag(CollationSettings.NUMERIC, flag));
     }
 
     /**
@@ -971,32 +944,22 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
             length = 0;
         }
         if (length == 0
-                ? settings.readOnly().reorderCodes.length == 0
-                : Arrays.equals(order, settings.readOnly().reorderCodes)) {
+                ? settings.reorderCodes.length == 0
+                : Arrays.equals(order, settings.reorderCodes)) {
             return;
         }
         CollationSettings defaultSettings = getDefaultSettings();
         if (length == 1 && order[0] == Collator.ReorderCodes.DEFAULT) {
-            if (settings.readOnly() != defaultSettings) {
-                CollationSettings ownedSettings = getOwnedSettings();
-                ownedSettings.copyReorderingFrom(defaultSettings);
-                setFastLatinOptions(ownedSettings);
+            if (settings != defaultSettings) {
+                updateSettings(settings.withReorderingFrom(defaultSettings));
             }
             return;
         }
-        CollationSettings ownedSettings = getOwnedSettings();
         if (length == 0) {
-            ownedSettings.resetReordering();
+            updateSettings(settings.withoutReordering());
         } else {
-            ownedSettings.setReordering(data, order.clone());
+            updateSettings(settings.withReordering(data, order.clone()));
         }
-        setFastLatinOptions(ownedSettings);
-    }
-
-    private void setFastLatinOptions(CollationSettings ownedSettings) {
-        ownedSettings.fastLatinOptions =
-                CollationFastLatin.getOptions(
-                        data, ownedSettings, ownedSettings.fastLatinPrimaries);
     }
 
     // public getters --------------------------------------------------------
@@ -1206,13 +1169,13 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     }
 
     private void writeSortKey(CharSequence s, CollationKeyByteSink sink, CollationBuffer buffer) {
-        boolean numeric = settings.readOnly().isNumeric();
-        if (settings.readOnly().dontCheckFCD()) {
+        boolean numeric = settings.isNumeric();
+        if (settings.dontCheckFCD()) {
             buffer.leftUTF16CollIter.setText(numeric, s, 0);
             CollationKeys.writeSortKeyUpToQuaternary(
                     buffer.leftUTF16CollIter,
                     data.compressibleBytes,
-                    settings.readOnly(),
+                    settings,
                     sink,
                     Collation.PRIMARY_LEVEL,
                     CollationKeys.SIMPLE_LEVEL_FALLBACK,
@@ -1222,13 +1185,13 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
             CollationKeys.writeSortKeyUpToQuaternary(
                     buffer.leftFCDUTF16Iter,
                     data.compressibleBytes,
-                    settings.readOnly(),
+                    settings,
                     sink,
                     Collation.PRIMARY_LEVEL,
                     CollationKeys.SIMPLE_LEVEL_FALLBACK,
                     true);
         }
-        if (settings.readOnly().getStrength() == IDENTICAL) {
+        if (settings.getStrength() == IDENTICAL) {
             writeIdenticalLevel(s, sink);
         }
         sink.Append(Collation.TERMINATOR_BYTE);
@@ -1268,9 +1231,9 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
         CollationBuffer buffer = null;
         try {
             buffer = getCollationBuffer();
-            boolean numeric = settings.readOnly().isNumeric();
+            boolean numeric = settings.isNumeric();
             CollationIterator iter;
-            if (settings.readOnly().dontCheckFCD()) {
+            if (settings.dontCheckFCD()) {
                 buffer.leftUTF16CollIter.setText(numeric, str, 0);
                 iter = buffer.leftUTF16CollIter;
             } else {
@@ -1306,7 +1269,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      */
     @Override
     public int getStrength() {
-        return settings.readOnly().getStrength();
+        return settings.getStrength();
     }
 
     /**
@@ -1323,7 +1286,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      */
     @Override
     public int getDecomposition() {
-        return (settings.readOnly().options & CollationSettings.CHECK_FCD) != 0
+        return (settings.options & CollationSettings.CHECK_FCD) != 0
                 ? CANONICAL_DECOMPOSITION
                 : NO_DECOMPOSITION;
     }
@@ -1341,7 +1304,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      * @stable ICU 2.8
      */
     public boolean isUpperCaseFirst() {
-        return (settings.readOnly().getCaseFirst() == CollationSettings.CASE_FIRST_AND_UPPER_MASK);
+        return (settings.getCaseFirst() == CollationSettings.CASE_FIRST_AND_UPPER_MASK);
     }
 
     /**
@@ -1356,7 +1319,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      * @stable ICU 2.8
      */
     public boolean isLowerCaseFirst() {
-        return (settings.readOnly().getCaseFirst() == CollationSettings.CASE_FIRST);
+        return (settings.getCaseFirst() == CollationSettings.CASE_FIRST);
     }
 
     /**
@@ -1371,7 +1334,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      * @stable ICU 2.8
      */
     public boolean isAlternateHandlingShifted() {
-        return settings.readOnly().getAlternateHandling();
+        return settings.getAlternateHandling();
     }
 
     /**
@@ -1384,7 +1347,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      * @stable ICU 2.8
      */
     public boolean isCaseLevel() {
-        return (settings.readOnly().options & CollationSettings.CASE_LEVEL) != 0;
+        return (settings.options & CollationSettings.CASE_LEVEL) != 0;
     }
 
     /**
@@ -1396,7 +1359,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      * @stable ICU 2.8
      */
     public boolean isFrenchCollation() {
-        return (settings.readOnly().options & CollationSettings.BACKWARD_SECONDARY) != 0;
+        return (settings.options & CollationSettings.BACKWARD_SECONDARY) != 0;
     }
 
     /**
@@ -1427,7 +1390,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      */
     @Override
     public int getVariableTop() {
-        return (int) settings.readOnly().variableTop;
+        return (int) settings.variableTop;
     }
 
     /**
@@ -1441,7 +1404,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      * @stable ICU 2.8
      */
     public boolean getNumericCollation() {
-        return (settings.readOnly().options & CollationSettings.NUMERIC) != 0;
+        return (settings.options & CollationSettings.NUMERIC) != 0;
     }
 
     /**
@@ -1456,7 +1419,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      */
     @Override
     public int[] getReorderCodes() {
-        return settings.readOnly().reorderCodes.clone();
+        return settings.reorderCodes.clone();
     }
 
     // public other methods -------------------------------------------------
@@ -1475,7 +1438,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
             return false;
         }
         RuleBasedCollator o = (RuleBasedCollator) obj;
-        if (!settings.readOnly().equals(o.settings.readOnly())) {
+        if (!settings.equals(o.settings)) {
             return false;
         }
         if (data == o.data) {
@@ -1519,7 +1482,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      */
     @Override
     public int hashCode() {
-        int h = settings.readOnly().hashCode();
+        int h = settings.hashCode();
         if (data.base == null) {
             return h;
         } // root collator
@@ -1735,7 +1698,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
             ++equalPrefixLength;
         }
 
-        CollationSettings roSettings = settings.readOnly();
+        CollationSettings roSettings = settings;
         boolean numeric = roSettings.isNumeric();
         if (equalPrefixLength > 0) {
             if ((equalPrefixLength != left.length()
@@ -1825,7 +1788,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
 
     RuleBasedCollator(CollationTailoring t, ULocale vl) {
         data = t.data;
-        settings = t.settings.clone();
+        settings = t.settings;
         tailoring = t;
         validLocale = vl;
         actualLocaleIsSameAsValid = false;
@@ -1834,7 +1797,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     private void adoptTailoring(CollationTailoring t) {
         assert (settings == null && data == null && tailoring == null);
         data = t.data;
-        settings = t.settings.clone();
+        settings = t.settings;
         tailoring = t;
         validLocale = t.actualLocale;
         actualLocaleIsSameAsValid = false;
@@ -1850,7 +1813,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
      * @see CollationElementIterator#setOffset(int)
      */
     final boolean isUnsafe(int c) {
-        return data.isUnsafeBackward(c, settings.readOnly().isNumeric());
+        return data.isUnsafeBackward(c, settings.isNumeric());
     }
 
     /** Frozen state of the collator. */
@@ -1971,7 +1934,7 @@ public final class RuleBasedCollator extends Collator implements Cloneable {
     }
 
     CollationData data;
-    SharedObject.Reference<CollationSettings> settings; // reference-counted
+    CollationSettings settings; // immutable, C++: reference-counted
     CollationTailoring tailoring; // C++: reference-counted
     private ULocale validLocale;
     // Note: No need in Java to track which attributes have been set explicitly.

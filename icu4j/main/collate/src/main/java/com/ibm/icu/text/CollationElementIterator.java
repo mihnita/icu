@@ -492,8 +492,8 @@ public final class CollationElementIterator {
     public void setText(String source) {
         string_ = source; // TODO: do we need to remember the source string in a field?
         CollationIterator newIter;
-        boolean numeric = rbc_.settings.readOnly().isNumeric();
-        if (rbc_.settings.readOnly().dontCheckFCD()) {
+        boolean numeric = rbc_.settings.isNumeric();
+        if (rbc_.settings.dontCheckFCD()) {
             newIter = new UTF16CollationIterator(rbc_.data, numeric, string_, 0);
         } else {
             newIter = new FCDUTF16CollationIterator(rbc_.data, numeric, string_, 0);
@@ -531,8 +531,8 @@ public final class CollationElementIterator {
         }
         src.setToStart();
         CollationIterator newIter;
-        boolean numeric = rbc_.settings.readOnly().isNumeric();
-        if (rbc_.settings.readOnly().dontCheckFCD()) {
+        boolean numeric = rbc_.settings.isNumeric();
+        if (rbc_.settings.dontCheckFCD()) {
             newIter = new IterCollationIterator(rbc_.data, numeric, src);
         } else {
             newIter = new FCDIterCollationIterator(rbc_.data, numeric, src, 0);
@@ -559,8 +559,8 @@ public final class CollationElementIterator {
         src.setToStart();
         string_ = src.getText(); // TODO: do we need to remember the source string in a field?
         CollationIterator newIter;
-        boolean numeric = rbc_.settings.readOnly().isNumeric();
-        if (rbc_.settings.readOnly().dontCheckFCD()) {
+        boolean numeric = rbc_.settings.isNumeric();
+        if (rbc_.settings.dontCheckFCD()) {
             newIter = new IterCollationIterator(rbc_.data, numeric, src);
         } else {
             newIter = new FCDIterCollationIterator(rbc_.data, numeric, src, 0);

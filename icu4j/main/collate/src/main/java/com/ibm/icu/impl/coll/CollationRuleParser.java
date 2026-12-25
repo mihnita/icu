@@ -106,9 +106,17 @@ public final class CollationRuleParser {
         importer = importerAlias;
     }
 
-    void parse(String ruleString, CollationSettings outSettings) throws ParseException {
-        settings = outSettings;
+    /**
+     * Parses the rules.
+     *
+     * @return the base settings modified by the settings in the rules, except that the fast-Latin
+     *     values are not updated
+     */
+    CollationSettings parse(String ruleString, CollationSettings baseSettings)
+            throws ParseException {
+        settings = baseSettings;
         parse(ruleString);
+        return settings;
     }
 
     private static final int UCOL_DEFAULT = -1;
@@ -148,7 +156,7 @@ public final class CollationRuleParser {
                     ruleIndex = skipComment(ruleIndex + 1);
                     break;
                 case 0x40: // '@' is equivalent to [backwards 2]
-                    settings.setFlag(CollationSettings.BACKWARD_SECONDARY, true);
+                    settings = settings.withFlag(CollationSettings.BACKWARD_SECONDARY, true);
                     ++ruleIndex;
                     break;
                 case 0x21: // '!' used to turn on Thai/Lao character reversal
@@ -541,7 +549,7 @@ public final class CollationRuleParser {
                 return;
             }
             if (raw.equals("backwards 2")) {
-                settings.setFlag(CollationSettings.BACKWARD_SECONDARY, true);
+                settings = settings.withFlag(CollationSettings.BACKWARD_SECONDARY, true);
                 ruleIndex = j;
                 return;
             }
@@ -562,7 +570,7 @@ public final class CollationRuleParser {
                     value = Collator.IDENTICAL;
                 }
                 if (value != UCOL_DEFAULT) {
-                    settings.setStrength(value);
+                    settings = settings.withStrength(value);
                     ruleIndex = j;
                     return;
                 }
@@ -574,7 +582,7 @@ public final class CollationRuleParser {
                     value = 1; // UCOL_SHIFTED
                 }
                 if (value != UCOL_DEFAULT) {
-                    settings.setAlternateHandlingShifted(value > 0);
+                    settings = settings.withAlternateHandlingShifted(value > 0);
                     ruleIndex = j;
                     return;
                 }
@@ -590,10 +598,10 @@ public final class CollationRuleParser {
                     value = CollationSettings.MAX_VAR_CURRENCY;
                 }
                 if (value != UCOL_DEFAULT) {
-                    settings.setMaxVariable(value, 0);
-                    settings.variableTop =
+                    long variableTop =
                             baseData.getLastPrimaryForGroup(Collator.ReorderCodes.FIRST + value);
-                    assert (settings.variableTop != 0);
+                    assert (variableTop != 0);
+                    settings = settings.withMaxVariable(value, 0).withVariableTop(variableTop);
                     ruleIndex = j;
                     return;
                 }
@@ -607,28 +615,28 @@ public final class CollationRuleParser {
                     value = CollationSettings.CASE_FIRST_AND_UPPER_MASK; // UCOL_UPPER_FIRST
                 }
                 if (value != UCOL_DEFAULT) {
-                    settings.setCaseFirst(value);
+                    settings = settings.withCaseFirst(value);
                     ruleIndex = j;
                     return;
                 }
             } else if (raw.equals("caseLevel")) {
                 int value = getOnOffValue(v);
                 if (value != UCOL_DEFAULT) {
-                    settings.setFlag(CollationSettings.CASE_LEVEL, value > 0);
+                    settings = settings.withFlag(CollationSettings.CASE_LEVEL, value > 0);
                     ruleIndex = j;
                     return;
                 }
             } else if (raw.equals("normalization")) {
                 int value = getOnOffValue(v);
                 if (value != UCOL_DEFAULT) {
-                    settings.setFlag(CollationSettings.CHECK_FCD, value > 0);
+                    settings = settings.withFlag(CollationSettings.CHECK_FCD, value > 0);
                     ruleIndex = j;
                     return;
                 }
             } else if (raw.equals("numericOrdering")) {
                 int value = getOnOffValue(v);
                 if (value != UCOL_DEFAULT) {
-                    settings.setFlag(CollationSettings.NUMERIC, value > 0);
+                    settings = settings.withFlag(CollationSettings.NUMERIC, value > 0);
                     ruleIndex = j;
                     return;
                 }
@@ -708,7 +716,7 @@ public final class CollationRuleParser {
         int i = 7; // after "reorder"
         if (i == raw.length()) {
             // empty [reorder] with no codes
-            settings.resetReordering();
+            settings = settings.withoutReordering();
             return;
         }
         // Parse the codes in [reorder aa bb cc].
@@ -729,14 +737,14 @@ public final class CollationRuleParser {
             i = limit;
         }
         if (reorderCodes.isEmpty()) {
-            settings.resetReordering();
+            settings = settings.withoutReordering();
         } else {
             int[] codes = new int[reorderCodes.size()];
             int j = 0;
             for (Integer code : reorderCodes) {
                 codes[j++] = code;
             }
-            settings.setReordering(baseData, codes);
+            settings = settings.withReordering(baseData, codes);
         }
     }
 

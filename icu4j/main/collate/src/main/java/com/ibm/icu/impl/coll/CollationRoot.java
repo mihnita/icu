@@ -38,7 +38,7 @@ public final class CollationRoot { // purely static
 
     static final CollationSettings getSettings() {
         CollationTailoring root = getRoot();
-        return root.settings.readOnly();
+        return root.settings;
     }
 
     static { // Corresponds to C++ load() function.

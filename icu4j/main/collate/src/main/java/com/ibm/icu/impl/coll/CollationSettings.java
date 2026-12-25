@@ -16,8 +16,19 @@ package com.ibm.icu.impl.coll;
 import com.ibm.icu.text.Collator;
 import java.util.Arrays;
 
-/** Collation settings/options/attributes. These are the values that can be changed via API. */
-public final class CollationSettings extends SharedObject {
+/**
+ * Collation settings/options/attributes. These are the values that can be changed via API.
+ *
+ * <p>Immutable, and therefore freely shareable between collators and threads. The withXyz() methods
+ * do not modify this object, they return an instance with the changed value. The array fields are
+ * exposed for performance; their contents must never be modified.
+ *
+ * <p>The fast-Latin values depend on the other settings but are not updated automatically. After
+ * changing other settings, call {@link CollationFastLatin#updateSettings}.
+ *
+ * <p>This differs from C++, where the settings are mutable, reference-counted, and copied on write.
+ */
+public final class CollationSettings {
     /** Options bit 0: Perform the FCD check on the input text and deliver normalized text. */
     public static final int CHECK_FCD = 1;
 
@@ -90,15 +101,102 @@ public final class CollationSettings extends SharedObject {
     static final int MAX_VAR_SYMBOL = 2;
     static final int MAX_VAR_CURRENCY = 3;
 
-    CollationSettings() {}
+    private static final int[] EMPTY_INT_ARRAY = new int[0];
 
-    @Override
-    public CollationSettings clone() {
-        CollationSettings newSettings = (CollationSettings) super.clone();
-        // Note: The reorderTable, reorderRanges, and reorderCodes need not be cloned
-        // because, in Java, they only get replaced but not modified.
-        newSettings.fastLatinPrimaries = fastLatinPrimaries.clone();
-        return newSettings;
+    /** Initial settings, before loading or building any data. */
+    static final CollationSettings INITIAL =
+            new CollationSettings(
+                    (Collator.TERTIARY << STRENGTH_SHIFT) // DEFAULT_STRENGTH
+                            | (MAX_VAR_PUNCT << MAX_VARIABLE_SHIFT),
+                    0,
+                    null,
+                    0,
+                    null,
+                    EMPTY_INT_ARRAY,
+                    -1,
+                    new char[0x180]);
+
+    /** Does not copy the arrays. The caller must abandon them, or at least never modify them. */
+    private CollationSettings(
+            int options,
+            long variableTop,
+            byte[] reorderTable,
+            long minHighNoReorder,
+            long[] reorderRanges,
+            int[] reorderCodes,
+            int fastLatinOptions,
+            char[] fastLatinPrimaries) {
+        this.options = options;
+        this.variableTop = variableTop;
+        this.reorderTable = reorderTable;
+        this.minHighNoReorder = minHighNoReorder;
+        this.reorderRanges = reorderRanges;
+        this.reorderCodes = reorderCodes;
+        this.fastLatinOptions = fastLatinOptions;
+        this.fastLatinPrimaries = fastLatinPrimaries;
+    }
+
+    /** Returns settings with all of the options bits replaced. */
+    CollationSettings withOptions(int newOptions) {
+        if (newOptions == options) {
+            return this;
+        }
+        return new CollationSettings(
+                newOptions,
+                variableTop,
+                reorderTable,
+                minHighNoReorder,
+                reorderRanges,
+                reorderCodes,
+                fastLatinOptions,
+                fastLatinPrimaries);
+    }
+
+    public CollationSettings withVariableTop(long newVariableTop) {
+        if (newVariableTop == variableTop) {
+            return this;
+        }
+        return new CollationSettings(
+                options,
+                newVariableTop,
+                reorderTable,
+                minHighNoReorder,
+                reorderRanges,
+                reorderCodes,
+                fastLatinOptions,
+                fastLatinPrimaries);
+    }
+
+    /** Does not copy the arrays. */
+    private CollationSettings withReorderArrays(
+            byte[] newTable, long newMinHighNoReorder, long[] newRanges, int[] newCodes) {
+        assert (newCodes.length == 0) == (newTable == null);
+        return new CollationSettings(
+                options,
+                variableTop,
+                newTable,
+                newMinHighNoReorder,
+                newRanges,
+                newCodes,
+                fastLatinOptions,
+                fastLatinPrimaries);
+    }
+
+    /**
+     * Returns settings with the values computed by {@link CollationFastLatin#getOptions}. Does not
+     * copy the primaries array; the caller must not modify it any more.
+     */
+    CollationSettings withFastLatin(int newFastLatinOptions, char[] newFastLatinPrimaries) {
+        assert newFastLatinPrimaries.length == fastLatinPrimaries.length;
+        return new CollationSettings(
+                options,
+                variableTop,
+                reorderTable,
+                minHighNoReorder,
+                reorderRanges,
+                reorderCodes,
+                newFastLatinOptions,
+                newFastLatinPrimaries);
     }
 
     @Override
@@ -135,16 +233,15 @@ public final class CollationSettings extends SharedObject {
         return h;
     }
 
-    public void resetReordering() {
+    public CollationSettings withoutReordering() {
         // When we turn off reordering, we want to set a null permutation
         // rather than a no-op permutation.
-        reorderTable = null;
-        minHighNoReorder = 0;
-        reorderRanges = null;
-        reorderCodes = EMPTY_INT_ARRAY;
+        return hasReordering() ? withReorderArrays(null, 0, null, EMPTY_INT_ARRAY) : this;
     }
 
-    void aliasReordering(CollationData data, int[] codesAndRanges, int codesLength, byte[] table) {
+    /** Like withReordering() but uses the precomputed ranges and table if they are usable. */
+    CollationSettings withAliasedReordering(
+            CollationData data, int[] codesAndRanges, int codesLength, byte[] table) {
         int[] codes;
         if (codesLength == codesAndRanges.length) {
             codes = codesAndRanges;
@@ -162,8 +259,6 @@ public final class CollationSettings extends SharedObject {
                                 // The first offset must be 0. The last offset must not be 0.
                                 (codesAndRanges[rangesStart] & 0xffff) == 0
                                 && (codesAndRanges[rangesLimit - 1] & 0xffff) != 0)) {
-            reorderTable = table;
-            reorderCodes = codes;
             // Drop ranges before the first split byte. They are reordered by the table.
             // This then speeds up reordering of the remaining ranges.
             int firstSplitByteRangeIndex = rangesStart;
@@ -174,33 +269,32 @@ public final class CollationSettings extends SharedObject {
             }
             if (firstSplitByteRangeIndex == rangesLimit) {
                 assert (!reorderTableHasSplitBytes(table));
-                minHighNoReorder = 0;
-                reorderRanges = null;
-            } else {
-                assert (table[codesAndRanges[firstSplitByteRangeIndex] >>> 24] == 0);
-                minHighNoReorder = codesAndRanges[rangesLimit - 1] & 0xffff0000L;
-                setReorderRanges(
-                        codesAndRanges,
-                        firstSplitByteRangeIndex,
-                        rangesLimit - firstSplitByteRangeIndex);
+                return withReorderArrays(table, 0, null, codes);
             }
-            return;
+            assert (table[codesAndRanges[firstSplitByteRangeIndex] >>> 24] == 0);
+            return withReorderArrays(
+                    table,
+                    codesAndRanges[rangesLimit - 1] & 0xffff0000L,
+                    makeReorderRanges(codesAndRanges, firstSplitByteRangeIndex, rangesLimit),
+                    codes);
         }
         // Regenerate missing data.
-        setReordering(data, codes);
+        return withReordering(data, codes);
     }
 
-    public void setReordering(CollationData data, int[] codes) {
+    /**
+     * Returns settings with the given reordering. Does not copy the codes array; the caller must
+     * not modify it any more.
+     */
+    public CollationSettings withReordering(CollationData data, int[] codes) {
         if (codes.length == 0 || (codes.length == 1 && codes[0] == Collator.ReorderCodes.NONE)) {
-            resetReordering();
-            return;
+            return withoutReordering();
         }
         UVector32 rangesList = new UVector32();
         data.makeReorderRanges(codes, rangesList);
         int rangesLength = rangesList.size();
         if (rangesLength == 0) {
-            resetReordering();
-            return;
+            return withoutReordering();
         }
         int[] ranges = rangesList.getBuffer();
         // ranges[] contains at least two (limit, offset) pairs.
@@ -209,7 +303,7 @@ public final class CollationSettings extends SharedObject {
         // are never reordered.
         assert (rangesLength >= 2);
         assert ((ranges[0] & 0xffff) == 0 && (ranges[rangesLength - 1] & 0xffff) != 0);
-        minHighNoReorder = ranges[rangesLength - 1] & 0xffff0000L;
+        long newMinHighNoReorder = ranges[rangesLength - 1] & 0xffff0000L;
 
         // Write the lead byte permutation table.
         // Set a 0 for each lead byte that has a range boundary in the middle.
@@ -236,51 +330,33 @@ public final class CollationSettings extends SharedObject {
             table[b] = (byte) b;
             ++b;
         }
-        int rangesStart;
-        if (firstSplitByteRangeIndex < 0) {
-            // The lead byte permutation table alone suffices for reordering.
-            rangesStart = rangesLength = 0;
-        } else {
-            // Remove the ranges below the first split byte.
-            rangesStart = firstSplitByteRangeIndex;
-            rangesLength -= firstSplitByteRangeIndex;
-        }
-        setReorderArrays(codes, ranges, rangesStart, rangesLength, table);
+        // If there are no split bytes, then
+        // the lead byte permutation table alone suffices for reordering.
+        // Otherwise remove the ranges below the first split byte.
+        long[] newRanges =
+                firstSplitByteRangeIndex < 0
+                        ? null
+                        : makeReorderRanges(ranges, firstSplitByteRangeIndex, rangesLength);
+        return withReorderArrays(table, newMinHighNoReorder, newRanges, codes);
     }
 
-    private void setReorderArrays(
-            int[] codes, int[] ranges, int rangesStart, int rangesLength, byte[] table) {
-        // Very different from C++. See the comments after the reorderCodes declaration.
-        if (codes == null) {
-            codes = EMPTY_INT_ARRAY;
+    private static long[] makeReorderRanges(int[] ranges, int start, int limit) {
+        long[] result = new long[limit - start];
+        for (int i = 0; i < result.length; ++i) {
+            result[i] = ranges[start + i] & 0xffffffffL;
         }
-        assert (codes.length == 0) == (table == null);
-        reorderTable = table;
-        reorderCodes = codes;
-        setReorderRanges(ranges, rangesStart, rangesLength);
+        return result;
     }
 
-    private void setReorderRanges(int[] ranges, int rangesStart, int rangesLength) {
-        if (rangesLength == 0) {
-            reorderRanges = null;
-        } else {
-            reorderRanges = new long[rangesLength];
-            int i = 0;
-            do {
-                reorderRanges[i++] = ranges[rangesStart++] & 0xffffffffL;
-            } while (i < rangesLength);
-        }
-    }
-
-    public void copyReorderingFrom(CollationSettings other) {
+    public CollationSettings withReorderingFrom(CollationSettings other) {
         if (!other.hasReordering()) {
-            resetReordering();
-            return;
+            return withoutReordering();
         }
-        minHighNoReorder = other.minHighNoReorder;
-        reorderTable = other.reorderTable;
-        reorderRanges = other.reorderRanges;
-        reorderCodes = other.reorderCodes;
+        return withReorderArrays(
+                other.reorderTable,
+                other.minHighNoReorder,
+                other.reorderRanges,
+                other.reorderCodes);
     }
 
     public boolean hasReordering() {
@@ -324,10 +400,10 @@ public final class CollationSettings extends SharedObject {
 
     // In C++, we use enums for attributes and their values, with a special value for the default.
     // Combined getter/setter methods handle many attributes.
-    // In Java, we have specific methods for getting, setting, and set-to-default,
+    // In Java, we have specific methods for getting, changing, and changing-to-default,
     // except that this class uses bits in its own bit set for simple values.
 
-    public void setStrength(int value) {
+    public CollationSettings withStrength(int value) {
         int noStrength = options & ~STRENGTH_MASK;
         switch (value) {
             case Collator.PRIMARY:
@@ -335,16 +411,15 @@ public final class CollationSettings extends SharedObject {
             case Collator.TERTIARY:
             case Collator.QUATERNARY:
             case Collator.IDENTICAL:
-                options = noStrength | (value << STRENGTH_SHIFT);
-                break;
+                return withOptions(noStrength | (value << STRENGTH_SHIFT));
             default:
                 throw new IllegalArgumentException("illegal strength value " + value);
         }
     }
 
-    public void setStrengthDefault(int defaultOptions) {
+    public CollationSettings withStrengthDefault(int defaultOptions) {
         int noStrength = options & ~STRENGTH_MASK;
-        options = noStrength | (defaultOptions & STRENGTH_MASK);
+        return withOptions(noStrength | (defaultOptions & STRENGTH_MASK));
     }
 
     static int getStrength(int options) {
@@ -355,68 +430,58 @@ public final class CollationSettings extends SharedObject {
         return getStrength(options);
     }
 
-    /** Sets the options bit for an on/off attribute. */
-    public void setFlag(int bit, boolean value) {
-        if (value) {
-            options |= bit;
-        } else {
-            options &= ~bit;
-        }
+    /** Returns settings with the options bit set or cleared for an on/off attribute. */
+    public CollationSettings withFlag(int bit, boolean value) {
+        return withOptions(value ? (options | bit) : (options & ~bit));
     }
 
-    public void setFlagDefault(int bit, int defaultOptions) {
-        options = (options & ~bit) | (defaultOptions & bit);
+    public CollationSettings withFlagDefault(int bit, int defaultOptions) {
+        return withOptions((options & ~bit) | (defaultOptions & bit));
     }
 
     public boolean getFlag(int bit) {
         return (options & bit) != 0;
     }
 
-    public void setCaseFirst(int value) {
+    public CollationSettings withCaseFirst(int value) {
         assert value == 0 || value == CASE_FIRST || value == CASE_FIRST_AND_UPPER_MASK;
         int noCaseFirst = options & ~CASE_FIRST_AND_UPPER_MASK;
-        options = noCaseFirst | value;
+        return withOptions(noCaseFirst | value);
     }
 
-    public void setCaseFirstDefault(int defaultOptions) {
+    public CollationSettings withCaseFirstDefault(int defaultOptions) {
         int noCaseFirst = options & ~CASE_FIRST_AND_UPPER_MASK;
-        options = noCaseFirst | (defaultOptions & CASE_FIRST_AND_UPPER_MASK);
+        return withOptions(noCaseFirst | (defaultOptions & CASE_FIRST_AND_UPPER_MASK));
     }
 
     public int getCaseFirst() {
         return options & CASE_FIRST_AND_UPPER_MASK;
     }
 
-    public void setAlternateHandlingShifted(boolean value) {
+    public CollationSettings withAlternateHandlingShifted(boolean value) {
         int noAlternate = options & ~ALTERNATE_MASK;
-        if (value) {
-            options = noAlternate | SHIFTED;
-        } else {
-            options = noAlternate;
-        }
+        return withOptions(value ? (noAlternate | SHIFTED) : noAlternate);
     }
 
-    public void setAlternateHandlingDefault(int defaultOptions) {
+    public CollationSettings withAlternateHandlingDefault(int defaultOptions) {
         int noAlternate = options & ~ALTERNATE_MASK;
-        options = noAlternate | (defaultOptions & ALTERNATE_MASK);
+        return withOptions(noAlternate | (defaultOptions & ALTERNATE_MASK));
     }
 
     public boolean getAlternateHandling() {
         return (options & ALTERNATE_MASK) != 0;
     }
 
-    public void setMaxVariable(int value, int defaultOptions) {
+    public CollationSettings withMaxVariable(int value, int defaultOptions) {
         int noMax = options & ~MAX_VARIABLE_MASK;
         switch (value) {
             case MAX_VAR_SPACE:
             case MAX_VAR_PUNCT:
             case MAX_VAR_SYMBOL:
             case MAX_VAR_CURRENCY:
-                options = noMax | (value << MAX_VARIABLE_SHIFT);
-                break;
+                return withOptions(noMax | (value << MAX_VARIABLE_SHIFT));
             case -1:
-                options = noMax | (defaultOptions & MAX_VARIABLE_MASK);
-                break;
+                return withOptions(noMax | (defaultOptions & MAX_VARIABLE_MASK));
             default:
                 throw new IllegalArgumentException("illegal maxVariable value " + value);
         }
@@ -457,13 +522,10 @@ public final class CollationSettings extends SharedObject {
     }
 
     /** CHECK_FCD etc. */
-    public int options =
-            (Collator.TERTIARY << STRENGTH_SHIFT)
-                    | // DEFAULT_STRENGTH
-                    (MAX_VAR_PUNCT << MAX_VARIABLE_SHIFT);
+    public final int options;
 
     /** Variable-top primary weight. */
-    public long variableTop;
+    public final long variableTop;
 
     /**
      * 256-byte table for reordering permutation of primary lead bytes; null if no reordering. A 0
@@ -471,10 +533,10 @@ public final class CollationSettings extends SharedObject {
      * offsets for primaries that share that lead byte) and the reordering offset must be determined
      * via the reorderRanges.
      */
-    public byte[] reorderTable;
+    public final byte[] reorderTable;
 
     /** Limit of last reordered range. 0 if no reordering or no split bytes. */
-    long minHighNoReorder;
+    final long minHighNoReorder;
 
     /**
      * Primary-weight ranges for script reordering, to be used by reorder(p) for split-reordered
@@ -493,10 +555,10 @@ public final class CollationSettings extends SharedObject {
      * for efficiency; they are handled by reorder(p) via the reorderTable. If there are no
      * split-reordered lead bytes, then no ranges are needed.
      */
-    long[] reorderRanges;
+    final long[] reorderRanges;
 
     /** Array of reorder codes; ignored if length == 0. */
-    public int[] reorderCodes = EMPTY_INT_ARRAY;
+    public final int[] reorderCodes;
 
     // Note: In C++, we keep a memory block around for the reorder codes,
     // the ranges, and the permutation table,
@@ -504,12 +566,11 @@ public final class CollationSettings extends SharedObject {
     // In Java, we simply copy references and then never modify the array contents.
     // The caller must abandon the arrays.
     // Reorder codes from the public setter API must be cloned.
-    private static final int[] EMPTY_INT_ARRAY = new int[0];
 
     /** Options for CollationFastLatin. Negative if disabled. */
-    public int fastLatinOptions = -1;
+    public final int fastLatinOptions;
 
     // fastLatinPrimaries.length must be equal to CollationFastLatin.LATIN_LIMIT,
     // but we do not import CollationFastLatin to reduce circular dependencies.
-    public char[] fastLatinPrimaries = new char[0x180]; // mutable contents
+    public final char[] fastLatinPrimaries;
 }

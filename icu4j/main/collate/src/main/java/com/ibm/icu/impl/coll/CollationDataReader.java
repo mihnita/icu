@@ -468,7 +468,7 @@ final class CollationDataReader /* all static */ {
         length = inIndexes[index + 1] - offset;
         ICUBinary.skipBytes(inBytes, length);
 
-        CollationSettings ts = tailoring.settings.readOnly();
+        CollationSettings ts = tailoring.settings;
         int options = inIndexes[IX_OPTIONS] & 0xffff;
         char[] fastLatinPrimaries = new char[CollationFastLatin.LATIN_LIMIT];
         int fastLatinOptions =
@@ -482,23 +482,23 @@ final class CollationDataReader /* all static */ {
             return;
         }
 
-        CollationSettings settings = tailoring.settings.copyOnWrite();
-        settings.options = options;
+        CollationSettings settings = ts.withOptions(options);
         // Set variableTop from options and scripts data.
-        settings.variableTop =
+        long variableTop =
                 tailoring.data.getLastPrimaryForGroup(
                         Collator.ReorderCodes.FIRST + settings.getMaxVariable());
-        if (settings.variableTop == 0) {
+        if (variableTop == 0) {
             throw new ICUException("The maxVariable could not be mapped to a variableTop");
         }
+        settings = settings.withVariableTop(variableTop);
 
         if (reorderCodesLength != 0) {
-            settings.aliasReordering(baseData, reorderCodes, reorderCodesLength, reorderTable);
+            settings =
+                    settings.withAliasedReordering(
+                            baseData, reorderCodes, reorderCodesLength, reorderTable);
         }
 
-        settings.fastLatinOptions =
-                CollationFastLatin.getOptions(
-                        tailoring.data, settings, settings.fastLatinPrimaries);
+        tailoring.settings = CollationFastLatin.updateSettings(tailoring.data, settings);
     }
 
     private static final class IsAcceptable implements ICUBinary.Authenticate {

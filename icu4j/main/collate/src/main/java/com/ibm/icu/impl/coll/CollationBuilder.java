@@ -68,13 +68,12 @@ public final class CollationBuilder extends CollationRuleParser.Sink {
         // If we wanted this to change after [maxVariable x], then we would keep
         // the tailoring.settings pointer here and read its variableTop when we need it.
         // See http://unicode.org/cldr/trac/ticket/6070
-        variableTop = base.settings.readOnly().variableTop;
+        variableTop = base.settings.variableTop;
         parser.setSink(this);
         // In Java, there is only one Importer implementation.
         // In C++, the importer is a parameter for this method.
         parser.setImporter(new BundleImporter());
-        CollationSettings ownedSettings = tailoring.settings.copyOnWrite();
-        parser.parse(ruleString, ownedSettings);
+        CollationSettings settings = parser.parse(ruleString, tailoring.settings);
         if (dataBuilder.hasMappings()) {
             makeTailoredCEs();
             closeOverComposites();
@@ -96,9 +95,7 @@ public final class CollationBuilder extends CollationRuleParser.Sink {
         } else {
             tailoring.data = baseData;
         }
-        ownedSettings.fastLatinOptions =
-                CollationFastLatin.getOptions(
-                        tailoring.data, ownedSettings, ownedSettings.fastLatinPrimaries);
+        tailoring.settings = CollationFastLatin.updateSettings(tailoring.data, settings);
         tailoring.setRules(ruleString);
         // In Java, we do not have a rules version.
         // In C++, the genrb build tool reads and supplies one,

@@ -29,14 +29,14 @@ import java.util.Map;
  * <p>It is logically immutable: Do not modify its values. The fields are public for convenience.
  */
 public final class CollationTailoring {
-    CollationTailoring(SharedObject.Reference<CollationSettings> baseSettings) {
+    CollationTailoring(CollationSettings baseSettings) {
         if (baseSettings != null) {
-            assert (baseSettings.readOnly().reorderCodes.length == 0);
-            assert (baseSettings.readOnly().reorderTable == null);
-            assert (baseSettings.readOnly().minHighNoReorder == 0);
-            settings = baseSettings.clone();
+            assert (baseSettings.reorderCodes.length == 0);
+            assert (baseSettings.reorderTable == null);
+            assert (baseSettings.minHighNoReorder == 0);
+            settings = baseSettings;
         } else {
-            settings = new SharedObject.Reference<CollationSettings>(new CollationSettings());
+            settings = CollationSettings.INITIAL;
         }
     }
 
@@ -100,7 +100,7 @@ public final class CollationTailoring {
 
     // data for sorting etc.
     public CollationData data; // == base data or ownedData
-    public SharedObject.Reference<CollationSettings> settings; // reference-counted
+    public CollationSettings settings;
     // In Java, deserialize the rules string from the resource bundle
     // only when it is used. (It can be large and is rarely used.)
     private String rules;
