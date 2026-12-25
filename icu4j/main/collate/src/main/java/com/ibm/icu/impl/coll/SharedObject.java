@@ -17,12 +17,20 @@ import com.ibm.icu.util.ICUCloneNotSupportedException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Base class for shared, reference-counted, auto-deleted objects. Java subclasses are mutable and
+ * Base class for shared, reference-counted, copy-on-write objects. Java subclasses are mutable and
  * must implement clone().
  *
  * <p>In C++, the SharedObject base class is used for both memory and ownership management. In Java,
- * memory management (deletion after last reference is gone) is up to the garbage collector, but the
- * reference counter is still used to see whether the referent is the sole owner.
+ * memory management is entirely up to the garbage collector, and the reference counter is only used
+ * to decide whether a {@link Reference} may modify its referent in place.
+ *
+ * <p>The reference counter is <em>conservative</em>: it is incremented whenever a new {@link
+ * Reference} starts sharing the object, and decremented only when a {@link Reference} switches to
+ * its own copy in {@link Reference#copyOnWrite()}. It is <em>not</em> decremented when a {@link
+ * Reference} becomes unreachable; there is deliberately no finalizer, Cleaner or other
+ * garbage-collector hook. The counter is therefore an upper bound of the number of live references.
+ * An over-count is always safe: at worst {@link Reference#copyOnWrite()} makes one clone that was
+ * not strictly necessary. It never causes an object that is still shared to be modified.
  *
  * <p>Usage:
  *
@@ -31,16 +39,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  *     public clone() { ... }
  * }
  *
- * // Either use the nest class Reference (which costs an extra allocation),
- * // or duplicate its code in the class that uses S
- * // (which duplicates code and is more error-prone).
  * class U {
  *     // For read-only access, use s.readOnly().
  *     // For writable access, use S ownedS = s.copyOnWrite();
  *     private SharedObject.Reference&lt;S&gt; s;
  *     // Returns a writable version of s.
- *     // If there is exactly one owner, then s itself is returned.
- *     // If there are multiple owners, then s is replaced with a clone,
+ *     // If s is not shared, then s itself is returned.
+ *     // If s may be shared, then s is replaced with a clone,
  *     // and that is returned.
  *     private S getOwnedS() {
  *         return s.copyOnWrite();
@@ -51,45 +56,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  *         ...
  *     }
  * }
- *
- * class V {
- *     // For read-only access, use s directly.
- *     // For writable access, use S ownedS = getOwnedS();
- *     private S s;
- *     // Returns a writable version of s.
- *     // If there is exactly one owner, then s itself is returned.
- *     // If there are multiple owners, then s is replaced with a clone,
- *     // and that is returned.
- *     private S getOwnedS() {
- *         if(s.getRefCount() > 1) {
- *             S ownedS = s.clone();
- *             s.removeRef();
- *             s = ownedS;
- *             ownedS.addRef();
- *         }
- *         return s;
- *     }
- *     public U clone() {
- *         ...
- *         s.addRef();
- *         ...
- *     }
- *     protected void finalize() {
- *         ...
- *         if(s != null) {
- *             s.removeRef();
- *             s = null;
- *         }
- *         ...
- *     }
- * }
  * </pre>
  *
- * Either use only Java memory management, or use addRef()/removeRef(). Sharing requires
- * reference-counting.
- *
- * <p>TODO: Consider making this more widely available inside ICU, or else adopting a different
- * model.
+ * <p>TODO: Consider making CollationSettings (the only subclass) immutable, with setters producing
+ * new instances. That would remove the need for reference counting altogether.
  */
 public class SharedObject implements Cloneable {
     /** Similar to a smart pointer, basically a port of the static methods of C++ SharedObject. */
@@ -103,6 +73,7 @@ public class SharedObject implements Cloneable {
             }
         }
 
+        /** Returns a new Reference sharing the same referent. */
         @SuppressWarnings("unchecked")
         @Override
         public Reference<T> clone() {
@@ -124,9 +95,9 @@ public class SharedObject implements Cloneable {
         }
 
         /**
-         * Returns a writable version of the reference. If there is exactly one owner, then the
-         * reference itself is returned. If there are multiple owners, then the reference is
-         * replaced with a clone, and that is returned.
+         * Returns a writable version of the referent. If this is the only reference, then the
+         * referent itself is returned. If the referent may be shared, then it is replaced with a
+         * clone owned by this reference, and that is returned.
          */
         public T copyOnWrite() {
             T r = ref;
@@ -139,19 +110,6 @@ public class SharedObject implements Cloneable {
             ref = r2;
             r2.addRef();
             return r2;
-        }
-
-        public void clear() {
-            if (ref != null) {
-                ref.removeRef();
-                ref = null;
-            }
-        }
-
-        @Override
-        protected void finalize() throws Throwable {
-            super.finalize();
-            clear();
         }
     }
 
@@ -178,21 +136,19 @@ public class SharedObject implements Cloneable {
     }
 
     /**
-     * Decrements the number of references to this object, and auto-deletes "this" if the number
-     * becomes 0. Thread-safe.
+     * Decrements the number of references to this object. Thread-safe. Deletion in Java is up to
+     * the garbage collector.
      */
     public final void removeRef() {
-        // Deletion in Java is up to the garbage collector.
         refCount.decrementAndGet();
     }
 
-    /** Returns the reference counter. Uses a memory barrier. */
+    /**
+     * Returns the reference counter. This is an upper bound of the number of live references (see
+     * the class documentation). Thread-safe.
+     */
     public final int getRefCount() {
         return refCount.get();
-    }
-
-    public final void deleteIfZeroRefCount() {
-        // Deletion in Java is up to the garbage collector.
     }
 
     private AtomicInteger refCount = new AtomicInteger();
