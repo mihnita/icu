@@ -1,0 +1,50 @@
+# © 2026 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+# Knowledge about ICU4J that the jar slicer cannot derive from the class files.
+# Each entry is one line. See README.md for how to maintain this file.
+
+# ---- ProGuard rules that are always active. They only affect classes that are reachable anyway.
+always -keepclassmembers enum com.ibm.icu.** { public static **[] values(); public static ** valueOf(java.lang.String); }
+always -keepclassmembers class * extends com.ibm.icu.text.Transliterator { <init>(); }
+always -keepclassmembers class com.ibm.icu.impl.number.DecimalFormatProperties { <fields>; }
+always -keepclassmembers class com.ibm.icu.text.CurrencyMetaInfo$* { public <fields>; }
+always -keepclassmembers class com.ibm.icu.number.LocalizedNumberFormatter { volatile long callCountInternal; }
+always -keepclassmembers class com.ibm.icu.** implements java.io.Serializable { static final long serialVersionUID; private static final java.io.ObjectStreamField[] serialPersistentFields; !static !transient <fields>; private void writeObject(java.io.ObjectOutputStream); private void readObject(java.io.ObjectInputStream); java.lang.Object writeReplace(); java.lang.Object readResolve(); }
+always -keepclassmembers class com.ibm.icu.** implements java.io.Externalizable { public <init>(); }
+
+# ---- Reflection: "when CLASS => RULE" adds RULE only if CLASS is still present after shrinking.
+# (ProGuard's own -if cannot do this: it is satisfied by any class that exists in the input.)
+when com.ibm.icu.text.NumberFormat => -keep class com.ibm.icu.text.NumberFormatServiceShim { <init>(); }
+when com.ibm.icu.text.BreakIterator => -keep class com.ibm.icu.text.BreakIteratorFactory { <init>(); }
+when com.ibm.icu.util.Currency => -keep class com.ibm.icu.util.CurrencyServiceShim { <init>(); }
+when com.ibm.icu.text.Collator => -keep class com.ibm.icu.text.CollatorServiceShim { <init>(); }
+when com.ibm.icu.text.RuleBasedCollator => -keep class com.ibm.icu.impl.coll.CollationBuilder { <init>(com.ibm.icu.impl.coll.CollationTailoring); com.ibm.icu.impl.coll.CollationTailoring parseAndBuild(java.lang.String); }
+when com.ibm.icu.impl.CurrencyData => -keep class com.ibm.icu.impl.ICUCurrencyDisplayInfoProvider { <init>(); }
+when com.ibm.icu.text.CurrencyMetaInfo => -keep class com.ibm.icu.impl.ICUCurrencyMetaInfo { <init>(); }
+when com.ibm.icu.text.LocaleDisplayNames => -keep class com.ibm.icu.impl.LocaleDisplayNamesImpl { public static com.ibm.icu.text.LocaleDisplayNames getInstance(...); }
+when com.ibm.icu.impl.LocaleDisplayNamesImpl => -keep class com.ibm.icu.impl.ICULangDataTables { <init>(); }
+when com.ibm.icu.impl.LocaleDisplayNamesImpl => -keep class com.ibm.icu.impl.ICURegionDataTables { <init>(); }
+when com.ibm.icu.text.TimeZoneNames => -keep class com.ibm.icu.impl.TimeZoneNamesFactoryImpl { <init>(); }
+when com.ibm.icu.text.RuleBasedNumberFormat => -keep class com.ibm.icu.impl.text.RbnfScannerProviderImpl { <init>(); }
+when com.ibm.icu.text.RuleBasedNumberFormat => -keep class com.ibm.icu.text.RBNFChinesePostProcessor { <init>(); }
+when com.ibm.icu.util.Holiday => -keep class com.ibm.icu.impl.data.HolidayBundle* { <init>(); }
+when com.ibm.icu.charset.CharsetICU => -keep class com.ibm.icu.charset.Charset* extends com.ibm.icu.charset.CharsetICU { public <init>(java.lang.String,java.lang.String,java.lang.String[]); }
+
+# ---- Classes with dynamic reflection that is covered by the rules above, or harmless.
+# The slicer warns about any other class that ProGuard reports.
+reviewed com.ibm.icu.impl.LocaleDisplayNamesImpl$DataTables com.ibm.icu.text.TimeZoneNames com.ibm.icu.text.LocaleDisplayNames
+reviewed com.ibm.icu.charset.CharsetICU com.ibm.icu.text.RuleBasedCollator
+# Only use classes passed in by the caller, or JDK classes:
+reviewed com.ibm.icu.impl.Relation com.ibm.icu.util.ULocale$JDKLocaleHelper
+
+# ---- Data. A file or folder is kept if a surviving class contains its name.
+# These classes contain the name of the main data folder, but do not read locale bundles (de.res, ...) from it
+# themselves. Any other class containing that name makes the slicer keep all the locale bundles.
+no-locale-data com.ibm.icu.impl.ICUBinary com.ibm.icu.impl.ICUData com.ibm.icu.util.UResourceBundle
+no-locale-data com.ibm.icu.impl.ICUResourceBundle com.ibm.icu.impl.ICUResourceBundleReader$ReaderCache
+no-locale-data com.ibm.icu.impl.locale.KeyTypeData com.ibm.icu.impl.locale.LikelySubtags$Data com.ibm.icu.impl.locale.LocaleDistance$Data
+no-locale-data com.ibm.icu.util.Region com.ibm.icu.util.ULocale$AliasReplacer$AliasDataHolder
+
+# keyTypeData.res has aliases into timezoneTypes.res ("/ICUDATA/timezoneTypes/...").
+data-needs keyTypeData timezoneTypes

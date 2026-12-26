@@ -1,0 +1,5 @@
+{
+  "keep": [
+    {"class": "com.ibm.icu.util.ULocale", "methods": ["toUnicodeLocaleType", "toLegacyType"]}
+  ]
+}

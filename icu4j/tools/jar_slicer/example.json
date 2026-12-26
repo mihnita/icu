@@ -1,0 +1,9 @@
+{
+  "keep": [
+    "com.ibm.icu.text.Normalizer2",
+    {
+      "class": "com.ibm.icu.text.ListFormatter",
+      "methods": ["getInstance(java.util.Locale)", "format"]
+    }
+  ]
+}

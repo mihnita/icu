@@ -1,0 +1,63 @@
+{
+  "keep": [
+    {
+      "class": "com.ibm.icu.text.SpoofChecker",
+      "methods": [
+        "areConfusable",
+        "failsChecks(String)"
+      ]
+    },
+    {
+      "class": "com.ibm.icu.text.SpoofChecker.Builder",
+      "methods": [
+        "new()",
+        "setAllowedChars",
+        "setAllowedLocales",
+        "build"
+      ]
+    },
+    {
+      "class": "com.ibm.icu.text.UnicodeSet",
+      "methods": [
+        "new(String)"
+      ]
+    },
+    {
+      "class": "com.ibm.icu.util.ULocale",
+      "methods": [
+        "forLanguageTag"
+      ]
+    },
+    "com.ibm.icu.text.PersonName",
+    {
+      "class": "com.ibm.icu.text.PersonNameFormatter",
+      "methods": [
+        "builder",
+        "formatToString"
+      ]
+    },
+    {
+      "class": "com.ibm.icu.text.PersonNameFormatter.Builder",
+      "methods": [
+        "setLocale",
+        "setLength",
+        "build"
+      ]
+    },
+    "com.ibm.icu.text.PersonNameFormatter.Length",
+    {
+      "class": "com.ibm.icu.text.SimplePersonName",
+      "methods": [
+        "builder"
+      ]
+    },
+    {
+      "class": "com.ibm.icu.text.SimplePersonName.Builder",
+      "methods": [
+        "setLocale",
+        "addField",
+        "build"
+      ]
+    }
+  ]
+}

@@ -16,6 +16,7 @@
 
   <modules>
     <module>build</module>
+    <module>jar_slicer</module>
     <module>misc</module>
     <module>taglets</module>
     <module>pmd</module>
